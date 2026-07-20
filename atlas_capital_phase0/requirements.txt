@@ -1,0 +1,9 @@
+# Project Atlas Capital -- Phase 0 dependencies
+# Deliberately minimal: Phase 0 has no exchange credentials, no order
+# placement, and no trading logic, so it needs almost nothing.
+
+requests>=2.31
+
+# Testing uses Python's built-in `unittest` (no extra dependency needed).
+# If you prefer pytest for nicer output, it's optional:
+#   pip install pytest   (then run: pytest tests/)
