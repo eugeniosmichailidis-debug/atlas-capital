@@ -1,0 +1,57 @@
+name: Atlas Capital Daily Research
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  daily-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r atlas_capital_phase0/requirements.txt
+
+      - name: Run test suite (fail loudly before touching real data if something's broken)
+        working-directory: atlas_capital_phase0
+        run: python -m unittest discover -s tests -v
+
+      - name: Backfill BTCUSDT
+        working-directory: atlas_capital_phase0
+        run: python scripts/backfill_history.py --symbol BTCUSDT --interval 60 --target-bars 1000
+
+      - name: Backfill ETHUSDT
+        working-directory: atlas_capital_phase0
+        run: python scripts/backfill_history.py --symbol ETHUSDT --interval 60 --target-bars 1000
+
+      - name: Run research cycle (both symbols, both hypotheses)
+        working-directory: atlas_capital_phase0
+        run: python scripts/run_research_cycle.py --symbols BTCUSDT,ETHUSDT
+
+      - name: Summarize dossiers (updates ALERT_PASS_FOUND.txt if needed)
+        working-directory: atlas_capital_phase0
+        run: python scripts/summarize_dossiers.py
+
+      - name: Health check (does not fail the job -- informational)
+        working-directory: atlas_capital_phase0
+        run: python scripts/check_health.py --symbols BTCUSDT,ETHUSDT || true
+
+      - name: Commit and push today's data
+        run: |
+          git config user.name "atlas-capital-bot"
+          git config user.email "actions@github.com"
+          git add atlas_capital_phase0/data atlas_capital_phase0/research atlas_capital_phase0/logs
+          git add atlas_capital_phase0/ALERT_PASS_FOUND.txt 2>/dev/null || true
+          git diff --staged --quiet || git commit -m "Automated daily research run $(date -u +%Y-%m-%d)"
+          git push
